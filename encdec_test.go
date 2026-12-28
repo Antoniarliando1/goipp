@@ -835,6 +835,63 @@ func TestDecodeNestingLimit(t *testing.T) {
 	}
 }
 
+// TestEncodeCollectionDepthLimit verifies that the encoder enforces
+// the same collection nesting limit as the decoder.
+func TestEncodeCollectionDepthLimit(t *testing.T) {
+	nestedCollection := func(depth int) Collection {
+		collection := Collection{
+			MakeAttribute("x", TagInteger, Integer(1)),
+		}
+		for i := 1; i < depth; i++ {
+			collection = Collection{
+				MakeAttribute("x", TagBeginCollection, collection),
+			}
+		}
+		return collection
+	}
+	nestedMessage := func(depth int) *Message {
+		msg := NewMessage(OperationGetPrinterAttributes, 1)
+		msg.Operation.Add(MakeAttribute("x", TagBeginCollection,
+			nestedCollection(depth)))
+		return msg
+	}
+
+	// Boundary: MaxCollectionDepth levels must encode and round-trip.
+	msg := nestedMessage(MaxCollectionDepth)
+	data, err := msg.EncodeBytes()
+	if err != nil {
+		t.Fatalf("Encode at MaxCollectionDepth: %v", err)
+	}
+	decoded := &Message{}
+	if err := decoded.DecodeBytes(data); err != nil {
+		t.Fatalf("Decode at MaxCollectionDepth: %v", err)
+	}
+	data2, err := decoded.EncodeBytes()
+	if err != nil {
+		t.Fatalf("Re-encode at MaxCollectionDepth: %v", err)
+	}
+	if !bytes.Equal(data, data2) {
+		t.Fatalf("round-trip mismatch at MaxCollectionDepth")
+	}
+
+	// One level beyond the limit, and far beyond it, must be rejected
+	// with the same error the decoder returns.
+	for _, depth := range []int{MaxCollectionDepth + 1, 1000} {
+		_, err := nestedMessage(depth).EncodeBytes()
+		assertErrorIs(t, err,
+			"Collection: nesting depth exceeds maximum (16)")
+	}
+
+	// A cyclic collection must return an error instead of recursing
+	// until stack exhaustion.
+	cyclic := make(Collection, 1)
+	cyclic[0] = MakeAttribute("x", TagBeginCollection, cyclic)
+	msg = NewMessage(OperationGetPrinterAttributes, 1)
+	msg.Operation.Add(MakeAttribute("x", TagBeginCollection, cyclic))
+	_, err = msg.EncodeBytes()
+	assertErrorIs(t, err, "Collection: nesting depth exceeds maximum (16)")
+}
+
 // Test TagExtension
 func TestTagExtension(t *testing.T) {
 	// Normal tag cannot exceed 0xff and there is no automatic
