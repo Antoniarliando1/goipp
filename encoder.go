@@ -57,7 +57,7 @@ func (me *messageEncoder) encode(m *Message) error {
 			if attr.Name == "" {
 				err = errors.New("Attribute without name")
 			} else {
-				err = me.encodeAttr(attr, true)
+				err = me.encodeAttr(attr, true, 0)
 			}
 
 			if err != nil {
@@ -70,7 +70,7 @@ func (me *messageEncoder) encode(m *Message) error {
 }
 
 // Encode attribute
-func (me *messageEncoder) encodeAttr(attr Attribute, checkTag bool) error {
+func (me *messageEncoder) encodeAttr(attr Attribute, checkTag bool, depth int) error {
 	// Wire format
 	//     1 byte:   Tag
 	//     2 bytes:  len(Name)
@@ -108,7 +108,7 @@ func (me *messageEncoder) encodeAttr(attr Attribute, checkTag bool) error {
 			return err
 		}
 
-		err = me.encodeValue(val.T, val.V)
+		err = me.encodeValue(val.T, val.V, depth)
 		if err != nil {
 			return err
 		}
@@ -155,7 +155,7 @@ func (me *messageEncoder) encodeName(name string) error {
 }
 
 // Encode Attribute value
-func (me *messageEncoder) encodeValue(tag Tag, v Value) error {
+func (me *messageEncoder) encodeValue(tag Tag, v Value, depth int) error {
 	// Check Value type vs the Tag
 	tagType := tag.Type()
 	valType := v.Type()
@@ -216,14 +216,18 @@ func (me *messageEncoder) encodeValue(tag Tag, v Value) error {
 
 	// Handle collection
 	if collection, ok := v.(Collection); ok {
-		return me.encodeCollection(tag, collection)
+		return me.encodeCollection(tag, collection, depth)
 	}
 
 	return err
 }
 
 // Encode collection
-func (me *messageEncoder) encodeCollection(tag Tag, collection Collection) error {
+func (me *messageEncoder) encodeCollection(tag Tag, collection Collection, depth int) error {
+	if depth >= MaxCollectionDepth {
+		return fmt.Errorf("Collection: nesting depth exceeds maximum (%d)", depth)
+	}
+
 	for _, attr := range collection {
 		if attr.Name == "" {
 			return errors.New("Collection member without name")
@@ -231,10 +235,10 @@ func (me *messageEncoder) encodeCollection(tag Tag, collection Collection) error
 
 		attrName := MakeAttribute("", TagMemberName, String(attr.Name))
 
-		err := me.encodeAttr(attrName, false)
+		err := me.encodeAttr(attrName, false, depth+1)
 		if err == nil {
 			err = me.encodeAttr(
-				Attribute{Name: "", Values: attr.Values}, true)
+				Attribute{Name: "", Values: attr.Values}, true, depth+1)
 		}
 
 		if err != nil {
@@ -242,7 +246,7 @@ func (me *messageEncoder) encodeCollection(tag Tag, collection Collection) error
 		}
 	}
 
-	return me.encodeAttr(MakeAttribute("", TagEndCollection, Void{}), false)
+	return me.encodeAttr(MakeAttribute("", TagEndCollection, Void{}), false, depth+1)
 }
 
 // Write a piece of raw data to output stream
