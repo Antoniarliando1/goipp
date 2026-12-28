@@ -13,7 +13,8 @@ const (
 	ContentType = "application/ipp"
 
 	// MaxCollectionDepth defines the maximum allowed nesting depth
-	// of collections. This limit protects the decoder from stack
-	// exhaustion caused by malformed IPP messages.
+	// of collections. This limit protects the encoder and decoder
+	// from stack exhaustion caused by malformed IPP messages
+	// or cyclic collections.
 	MaxCollectionDepth = 16
 )
