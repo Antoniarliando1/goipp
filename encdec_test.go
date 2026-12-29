@@ -850,7 +850,7 @@ func TestEncodeCollectionDepthLimit(t *testing.T) {
 		return collection
 	}
 	nestedMessage := func(depth int) *Message {
-		msg := NewMessage(OperationGetPrinterAttributes, 1)
+		msg := NewRequest(DefaultVersion, OpGetPrinterAttributes, 1)
 		msg.Operation.Add(MakeAttribute("x", TagBeginCollection,
 			nestedCollection(depth)))
 		return msg
@@ -886,7 +886,7 @@ func TestEncodeCollectionDepthLimit(t *testing.T) {
 	// until stack exhaustion.
 	cyclic := make(Collection, 1)
 	cyclic[0] = MakeAttribute("x", TagBeginCollection, cyclic)
-	msg = NewMessage(OperationGetPrinterAttributes, 1)
+	msg = NewRequest(DefaultVersion, OpGetPrinterAttributes, 1)
 	msg.Operation.Add(MakeAttribute("x", TagBeginCollection, cyclic))
 	_, err = msg.EncodeBytes()
 	assertErrorIs(t, err, "Collection: nesting depth exceeds maximum (16)")
